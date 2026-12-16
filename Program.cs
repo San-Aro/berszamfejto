@@ -1,14 +1,15 @@
-﻿using ClosedXML.Excel;
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using ClosedXML.Excel;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
-using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Drawing;
-using System.IO;
-using System.Linq;
-using System.Reflection.Metadata;
+
+// Névütközések feloldása a ClosedXML és a QuestPDF között:
+using QColors = QuestPDF.Helpers.Colors;
+using QIContainer = QuestPDF.Infrastructure.IContainer;
 
 namespace BerszamfejtoApp
 {
@@ -63,10 +64,14 @@ namespace BerszamfejtoApp
                 return;
             }
 
-            // 4. LÉPÉS: Hónap meghatározása az Excel adataiból (az első óra dátuma alapján)
-            DateTime elsoOraDatuma = megtartottOrak.Min(o => o.Datum);
-            int ev = elsoOraDatuma.Year;
-            int honap = elsoOraDatuma.Month;
+            // 4. LÉPÉS: Hónap meghatározása az Excel adatai alapján (a leggyakoribb év és hónap)
+            var leggyakoribbIdoszak = megtartottOrak
+                .GroupBy(o => new { o.Datum.Year, o.Datum.Month })
+                .OrderByDescending(g => g.Count())
+                .First().Key;
+
+            int ev = leggyakoribbIdoszak.Year;
+            int honap = leggyakoribbIdoszak.Month;
 
             string[] honapNevek = { "", "január", "február", "március", "április", "május", "június",
                                         "július", "augusztus", "szeptember", "október", "november", "december" };
@@ -120,7 +125,6 @@ namespace BerszamfejtoApp
 
         // --- SEGÉDFÜGGVÉNYEK ---
 
-        // Fájlnév bekérése a felhasználótól és ellenőrzése az Asztalon
         static string FajlNevBekerese(string asztalUtvonal)
         {
             while (true)
@@ -150,7 +154,6 @@ namespace BerszamfejtoApp
             }
         }
 
-        // Beállítások betöltése TXT fájlból, vagy bekérése és mentése
         static Beallitasok BeallitasokKezelese(string fajlUtvonal)
         {
             Beallitasok b = new Beallitasok();
@@ -199,7 +202,6 @@ namespace BerszamfejtoApp
             return b;
         }
 
-        // Iskola fejlécének kiolvasása a sablon Excelből (B1 cella)
         static string SablonFejlecBeolvasasa(string sablonUtvonal)
         {
             if (File.Exists(sablonUtvonal))
@@ -217,7 +219,6 @@ namespace BerszamfejtoApp
             return "Szegedi SZC Vasvári Pál Gazdasági és Informatikai Technikum\n6722 Szeged, Gutenberg u. 11. | e-mail: info@vasvari.org\nTel.: 62/425-322 | OM azonosító: 203052/010";
         }
 
-        // Bemeneti Excel táblázat feldolgozása ClosedXML-lel
         static List<Tanora> ExcelBeolvasasa(string excelUtvonal)
         {
             List<Tanora> lista = new List<Tanora>();
@@ -236,11 +237,14 @@ namespace BerszamfejtoApp
                         continue;
                     }
 
-                    // A oszlop (1.): Óra kezdete (dátum)
+                    // A oszlop (1.): Óra kezdete (dátum) biztonságos beolvasása
                     DateTime datum;
                     if (!sor.Cell(1).TryGetValue(out datum))
                     {
-                        DateTime.TryParse(sor.Cell(1).GetString(), out datum);
+                        if (!DateTime.TryParse(sor.Cell(1).GetString(), out datum))
+                        {
+                            continue; // Ha nincs érvényes dátum a sorban, átugorjuk
+                        }
                     }
 
                     // E oszlop (5.): Eredeti pedagógus, F oszlop (6.): Helyettesítő pedagógus
@@ -268,7 +272,6 @@ namespace BerszamfejtoApp
             return lista;
         }
 
-        // PDF elszámolólap összeállítása és mentése QuestPDF-fel
         static void PdfGeneralasa(
             string kimenetiUtvonal,
             string iskolaFejlec,
@@ -296,19 +299,19 @@ namespace BerszamfejtoApp
                 {
                     page.Size(PageSizes.A4);
                     page.Margin(1.5f, Unit.Centimetre);
-                    page.DefaultTextStyle(x => x.FontFamily("Lato").FontSize(10));
+                    page.DefaultTextStyle(x => x.FontFamily("Arial").FontSize(10));
 
                     page.Content().Column(col =>
                     {
                         // 1. Intézmény fejléce
                         col.Item().PaddingBottom(10).Text(iskolaFejlec).Bold().FontSize(10);
 
-                        // 2. Dokumentum főcíme (az Excelben lévő hónap alapján)
+                        // 2. Dokumentum főcíme
                         col.Item().PaddingVertical(10).AlignCenter().Text(
                             $"A {ev}. {honapNev} hónap során\na felnőttek oktatásában\nmegtartott tanítási órák kimutatása")
                             .Bold().FontSize(15);
 
-                        // 3. Pedagógus neve (külön térközzel a "Név:" és a név között)
+                        // 3. Pedagógus neve
                         col.Item().PaddingTop(10).PaddingBottom(12).Row(row =>
                         {
                             row.AutoItem().PaddingRight(6).Text("Név:").FontSize(12);
@@ -332,7 +335,6 @@ namespace BerszamfejtoApp
                                 header.Cell().RowSpan(2).Element(CellaStilus).AlignCenter().AlignMiddle().Text("Oktató neve").Bold();
                                 header.Cell().RowSpan(2).Element(CellaStilus).AlignCenter().AlignMiddle().Text("Osztály\nés csoport").Bold();
                                 header.Cell().RowSpan(2).Element(CellaStilus).AlignCenter().AlignMiddle().Text("Tantárgy (téma)").Bold();
-                                // Dinamikus hónap rövidítés az Excelből (pl. NOV., DEC., JAN.)
                                 header.Cell().Element(CellaStilus).AlignCenter().AlignMiddle().Text(honapRovidites).Bold();
                                 header.Cell().RowSpan(2).Element(CellaStilus).AlignCenter().AlignMiddle().Text("Időpontja").Bold();
 
@@ -382,13 +384,13 @@ namespace BerszamfejtoApp
                             .Text($"Szeged, {most.Year}. {honapNevek[most.Month]} {most.Day}.")
                             .FontSize(10);
 
-                        // 6. Aláírási rész (Vonal felül, alatta az igazgató neve és titulusa)
+                        // 6. Aláírási rész
                         col.Item().PaddingTop(45).Row(row =>
                         {
-                            row.RelativeItem(); // Bal oldal üres
+                            row.RelativeItem();
                             row.ConstantItem(200).Column(sigCol =>
                             {
-                                sigCol.Item().BorderBottom(1).BorderColor(Colors.Black).Height(15);
+                                sigCol.Item().BorderBottom(1).BorderColor(QColors.Black).Height(15);
                                 sigCol.Item().PaddingTop(4).AlignCenter().Text(igazgatoNeve).FontSize(10);
                                 sigCol.Item().PaddingTop(2).AlignCenter().Text("igazgató").FontSize(10);
                             });
@@ -398,11 +400,11 @@ namespace BerszamfejtoApp
             }).GeneratePdf(kimenetiUtvonal);
         }
 
-        static IContainer CellaStilus(IContainer container)
+        static QIContainer CellaStilus(QIContainer container)
         {
             return container
                 .Border(1)
-                .BorderColor(Colors.Black)
+                .BorderColor(QColors.Black)
                 .PaddingVertical(4)
                 .PaddingHorizontal(5);
         }

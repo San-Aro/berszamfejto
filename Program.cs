@@ -7,13 +7,11 @@ using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 
-// Névütközések feloldása a ClosedXML és a QuestPDF között:
 using QColors = QuestPDF.Helpers.Colors;
 using QIContainer = QuestPDF.Infrastructure.IContainer;
 
 namespace BerszamfejtoApp
 {
-    // 1. OSZTÁLY: Egyetlen megtartott tanóra adatait tárolja az Excelből
     class Tanora
     {
         public DateTime Datum { get; set; }
@@ -22,7 +20,6 @@ namespace BerszamfejtoApp
         public string Tantargy { get; set; } = "";
     }
 
-    // 2. OSZTÁLY: A beállítások (órabér és igazgató neve) fájlba mentéséhez
     class Beallitasok
     {
         public int Oraber { get; set; }
@@ -33,28 +30,21 @@ namespace BerszamfejtoApp
     {
         static void Main(string[] args)
         {
-            // A QuestPDF ingyenes (Community) licencének beállítása
             QuestPDF.Settings.License = LicenseType.Community;
 
-            // Elérési utak beállítása
+        
             string asztalUtvonal = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-            string appMappa = AppContext.BaseDirectory; // A program saját mappája (.exe mellett)
+            string appMappa = AppContext.BaseDirectory; 
 
             string sablonExcel = Path.Combine(asztalUtvonal, "Elszámolólap_MINTA.xlsx");
             string beallitasFajl = Path.Combine(appMappa, "berszamfejto_beallitasok.txt");
 
-            Console.WriteLine("=== PEDAGÓGUS BÉRSZÁMFEJTŐ PROGRAM ===\n");
+            Console.WriteLine("=== PEDAGÓGUS BÉRSZÁMFEJTŐ PROGRAM ===\n"); 
 
-            // 1. LÉPÉS: Beállítások (órabér és igazgató neve) betöltése vagy bekérése
             Beallitasok beallitas = BeallitasokKezelese(beallitasFajl);
-
-            // 2. LÉPÉS: Bemeneti Excel fájl nevének bekérése az Asztalról
             string bemenetiExcel = FajlNevBekerese(asztalUtvonal);
-
-            // Iskola fejlécének kiolvasása a sablon Excelből (B1 cella)
             string iskolaFejlec = SablonFejlecBeolvasasa(sablonExcel);
 
-            // 3. LÉPÉS: Órák beolvasása az Excelből ClosedXML segítségével
             List<Tanora> megtartottOrak = ExcelBeolvasasa(bemenetiExcel);
 
             if (megtartottOrak.Count == 0)
@@ -64,7 +54,6 @@ namespace BerszamfejtoApp
                 return;
             }
 
-            // 4. LÉPÉS: Hónap meghatározása az Excel adatai alapján (a leggyakoribb év és hónap)
             var leggyakoribbIdoszak = megtartottOrak
                 .GroupBy(o => new { o.Datum.Year, o.Datum.Month })
                 .OrderByDescending(g => g.Count())
@@ -81,7 +70,6 @@ namespace BerszamfejtoApp
             string honapNev = honapNevek[honap];
             string honapRovidites = honapRovid[honap];
 
-            // 5. LÉPÉS: Pedagógusok kiválogatása (egyedi nevek ABC sorrendben)
             List<string> pedagogusok = megtartottOrak
                 .Select(o => o.Pedagogus)
                 .Distinct()
@@ -91,7 +79,6 @@ namespace BerszamfejtoApp
             Console.WriteLine($"\nElszámolási időszak: {ev}. {honapNev}");
             Console.WriteLine($"Talált pedagógusok száma: {pedagogusok.Count} fő\n");
 
-            // 6. LÉPÉS: Minden pedagógusnak külön PDF elszámolólap generálása
             foreach (string tanar in pedagogusok)
             {
                 List<Tanora> tanarOrai = megtartottOrak
@@ -123,7 +110,6 @@ namespace BerszamfejtoApp
             Console.ReadKey();
         }
 
-        // --- SEGÉDFÜGGVÉNYEK ---
 
         static string FajlNevBekerese(string asztalUtvonal)
         {
@@ -230,24 +216,21 @@ namespace BerszamfejtoApp
 
                 foreach (var sor in sorok)
                 {
-                    // K oszlop (11.): Elmaradt / Megtartott tanóra
                     string statusz = sor.Cell(11).GetString().Trim();
                     if (statusz.ToLower().Contains("elmaradt"))
                     {
                         continue;
                     }
 
-                    // A oszlop (1.): Óra kezdete (dátum) biztonságos beolvasása
                     DateTime datum;
                     if (!sor.Cell(1).TryGetValue(out datum))
                     {
                         if (!DateTime.TryParse(sor.Cell(1).GetString(), out datum))
                         {
-                            continue; // Ha nincs érvényes dátum a sorban, átugorjuk
+                            continue; 
                         }
                     }
 
-                    // E oszlop (5.): Eredeti pedagógus, F oszlop (6.): Helyettesítő pedagógus
                     string eredetiTanar = sor.Cell(5).GetString().Trim();
                     string helyettesitoTanar = sor.Cell(6).GetString().Trim();
 
@@ -255,7 +238,6 @@ namespace BerszamfejtoApp
                         ? helyettesitoTanar
                         : eredetiTanar;
 
-                    // H oszlop (8.): Osztály / Csoport, I oszlop (9.): Tantárgy
                     string osztaly = sor.Cell(8).GetString().Trim();
                     string tantargy = sor.Cell(9).GetString().Trim();
 
@@ -303,22 +285,16 @@ namespace BerszamfejtoApp
 
                     page.Content().Column(col =>
                     {
-                        // 1. Intézmény fejléce
                         col.Item().PaddingBottom(10).Text(iskolaFejlec).Bold().FontSize(10);
-
-                        // 2. Dokumentum főcíme
                         col.Item().PaddingVertical(10).AlignCenter().Text(
                             $"A {ev}. {honapNev} hónap során\na felnőttek oktatásában\nmegtartott tanítási órák kimutatása")
-                            .Bold().FontSize(15);
-
-                        // 3. Pedagógus neve
+                            .Bold().FontSize(15);        
                         col.Item().PaddingTop(10).PaddingBottom(12).Row(row =>
                         {
                             row.AutoItem().PaddingRight(6).Text("Név:").FontSize(12);
                             row.AutoItem().Text(tanarNeve.ToUpper()).Bold().FontSize(12);
                         });
 
-                        // 4. Elszámoló táblázat
                         col.Item().Table(table =>
                         {
                             table.ColumnsDefinition(columns =>
@@ -365,12 +341,9 @@ namespace BerszamfejtoApp
                                 table.Cell().Element(CellaStilus).AlignCenter().AlignMiddle().Text(idopontokSzoveg).FontSize(9);
                             }
 
-                            // Összesen sor
                             table.Cell().ColumnSpan(3).Element(CellaStilus).AlignCenter().AlignMiddle().Text("Összesen").Bold();
                             table.Cell().Element(CellaStilus).AlignCenter().AlignMiddle().Text(osszesOra.ToString()).Bold();
                             table.Cell().Element(CellaStilus).Text("");
-
-                            // Kifizetendő bruttó összeg sor
                             table.Cell().ColumnSpan(3).Element(CellaStilus).AlignCenter().AlignMiddle()
                                 .Text($"Kifizetendő bruttó összeg (összes óra * {oraber} Ft/óra)").Bold();
                             table.Cell().Element(CellaStilus).AlignCenter().AlignMiddle()
@@ -378,13 +351,10 @@ namespace BerszamfejtoApp
                             table.Cell().Element(CellaStilus).Text("");
                         });
 
-                        // 5. Keltezés (az exportálás aktuális rendszeridejével)
                         DateTime most = DateTime.Now;
                         col.Item().PaddingTop(25)
                             .Text($"Szeged, {most.Year}. {honapNevek[most.Month]} {most.Day}.")
                             .FontSize(10);
-
-                        // 6. Aláírási rész
                         col.Item().PaddingTop(45).Row(row =>
                         {
                             row.RelativeItem();
